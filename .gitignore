@@ -1,3 +1,10 @@
+# ── 密钥类绝不入库（即使 fork 是 Private 也坚持） ──
+.env
+.env.*
+*_secrets.json
+*.key
+*.pem
+
 # ── Python ──
 __pycache__/
 *.py[cod]

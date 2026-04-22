@@ -1162,12 +1162,21 @@ Celia，一个人住在北京祥云小镇。独立，倔强，比她自己以为
 _http_client: Optional[httpx.AsyncClient] = None
 
 def get_http_client() -> httpx.AsyncClient:
-    """获取全局复用的 HTTP 连接池，避免每次请求重新握手"""
+    """获取全局复用的 HTTP 连接池，避免每次请求重新握手
+
+    默认 Accept 头同时接受 JSON 与 SSE，满足 MCP StreamableHTTP 协议硬要求，
+    避免 MCP 服务端返 406 Not Acceptable。个别调用如需其它 Accept 可在 .post
+    的 headers 参数里覆盖（httpx 会按调用侧 headers 优先合并）。
+    """
     global _http_client
     if _http_client is None or _http_client.is_closed:
         _http_client = httpx.AsyncClient(
             timeout=httpx.Timeout(connect=10.0, read=120.0, write=30.0, pool=5.0),
             limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+            headers={
+                "Accept": "application/json, text/event-stream",
+                "Content-Type": "application/json",
+            },
         )
     return _http_client
 
