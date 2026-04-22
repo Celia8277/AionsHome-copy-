@@ -37,8 +37,25 @@ from routes import book as book_routes
 from routes import theater as theater_routes
 from routes import ghost_forest as ghost_forest_routes
 from routes import gift as gift_routes
+# ── 新增：Ember 能力模块 + 8 大 capabilities ────────
+from routes import mcp as mcp_routes
+from routes import tools as tools_routes
+from routes import email as email_routes
+from routes import roaming as roaming_routes
+from routes import mood as mood_routes
+from routes import noteboard as noteboard_routes
+from routes import telemetry as telemetry_routes
 from activity import pc_tracker
 from memory import auto_digest
+from ember.subconscious import subconscious_loop
+from ember.mood import mood_decay_loop
+from capabilities.heartbeat import heartbeat_loop
+from capabilities.mcp_registry import registry as mcp_registry
+from capabilities.browser import browser_mgr
+from capabilities.noteboard import init_table as noteboard_init_table
+# 触发 capabilities 子模块注册工具到 tool_registry
+from capabilities import browser as _browser_sub  # noqa: F401
+from capabilities import tool_registry as _tool_registry_sub  # noqa: F401
 
 
 # ── 自动记忆总结定时任务 ──────────────────────────
@@ -73,6 +90,7 @@ async def _auto_digest_loop():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    await noteboard_init_table()
     loop = asyncio.get_event_loop()
     cam.set_event_loop(loop)
     cam_cfg = load_cam_config()
@@ -91,10 +109,23 @@ async def lifespan(app: FastAPI):
         pc_tracker.start()
     except Exception as e:
         print(f"[PCActivity] ❌ 启动异常: {e}")
-    # 自动记忆总结定时任务
+    # MCP 注册表预热（并发连接所有 enabled 服务器拉工具列表）
+    try:
+        await mcp_registry.reload_all()
+    except Exception as e:
+        print(f"[mcp] ❌ reload 异常: {e}")
+    # 自动记忆总结 + Ember 三个 loop
     digest_task = asyncio.create_task(_auto_digest_loop())
+    subconscious_task = asyncio.create_task(subconscious_loop())
+    mood_decay_task = asyncio.create_task(mood_decay_loop())
+    heartbeat_task = asyncio.create_task(heartbeat_loop())
     yield
-    digest_task.cancel()
+    for t in (digest_task, subconscious_task, mood_decay_task, heartbeat_task):
+        t.cancel()
+    try:
+        await browser_mgr.shutdown()
+    except Exception as e:
+        print(f"[browser] ❌ shutdown 异常: {e}")
     pc_tracker.stop()
     schedule_mgr.stop()
     voice.stop()
@@ -138,6 +169,14 @@ app.include_router(book_routes.router)
 app.include_router(theater_routes.router)
 app.include_router(ghost_forest_routes.router)
 app.include_router(gift_routes.router)
+# ── 新增：Ember / capabilities 路由 ────────────────
+app.include_router(mcp_routes.router)
+app.include_router(tools_routes.router)
+app.include_router(email_routes.router)
+app.include_router(roaming_routes.router)
+app.include_router(mood_routes.router)
+app.include_router(noteboard_routes.router)
+app.include_router(telemetry_routes.router)
 
 
 # 页面
@@ -200,6 +239,23 @@ async def ghost_forest_page():
 @app.get("/gift")
 async def gift_page():
     return FileResponse(BASE_DIR / "static" / "gift.html", headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+
+# ── 新增页面：MCP / 工具集 / 漫游 / 留言板 ────────────
+@app.get("/mcp")
+async def mcp_page():
+    return FileResponse(BASE_DIR / "static" / "mcp.html", headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+
+@app.get("/tools")
+async def tools_page():
+    return FileResponse(BASE_DIR / "static" / "tools.html", headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+
+@app.get("/roaming")
+async def roaming_page():
+    return FileResponse(BASE_DIR / "static" / "roaming.html", headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+
+@app.get("/noteboard")
+async def noteboard_page():
+    return FileResponse(BASE_DIR / "static" / "noteboard.html", headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 # PWA：Service Worker 必须从根路径提供，作用域才能覆盖所有页面
 @app.get("/sw.js")

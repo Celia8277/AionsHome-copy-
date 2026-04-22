@@ -28,6 +28,12 @@ aion-chat/data/uploads/*
 aion-chat/data/tts_cache/*
 aion-chat/data/aion.db
 aion-chat/data/theater_personas.json
+# ── Ember 能力模块生成的私有数据 ──
+aion-chat/data/latest_telemetry.json
+aion-chat/data/mood_state.json
+aion-chat/data/mcp_servers.json
+aion-chat/data/tools.json
+aion-chat/data/roaming_log.jsonl
 
 # ── 保留空文件夹的 .gitkeep ──
 !aion-chat/data/chats/.gitkeep

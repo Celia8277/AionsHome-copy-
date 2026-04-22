@@ -16,3 +16,8 @@ lxml
 websockets
 pywin32
 psutil
+# ── Ember 新增能力依赖 ──
+mcp>=1.0.0
+playwright>=1.40
+aiosmtplib>=3.0
+aiofiles>=23.0

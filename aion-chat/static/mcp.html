@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>MCP 服务器 - Ember</title>
+<link rel="stylesheet" href="/static/common.css">
+<meta name="theme-color" content="#ff8359">
+<style>
+.section { padding:12px 16px; border-bottom:1px solid var(--border); background:var(--surface); }
+.section h3 { font-size:13px; color:var(--text2); margin-bottom:8px; font-weight:600; }
+.server-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:8px; }
+.server-card.disabled { opacity:0.5; }
+.server-head { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+.server-name { flex:1; font-weight:600; font-size:14px; }
+.badge { font-size:11px; padding:2px 8px; border-radius:6px; background:var(--surface2); color:var(--text2); }
+.badge.on  { background:#d1fae5; color:#065f46; }
+.badge.off { background:#fee2e2; color:#991b1b; }
+.server-url { font-size:12px; color:var(--text3); word-break:break-all; margin-bottom:6px; }
+.server-actions { display:flex; gap:6px; flex-wrap:wrap; }
+.btn { padding:6px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface2); color:var(--text); font-size:12px; cursor:pointer; }
+.btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+.btn.danger { background:#fee2e2; color:#991b1b; border-color:#fca5a5; }
+.form-row { display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
+.form-row label { font-size:12px; color:var(--text2); }
+.form-row input, .form-row select, .form-row textarea { padding:8px; border:1px solid var(--border); border-radius:6px; background:var(--surface2); color:var(--text); font-size:13px; outline:none; font-family:inherit; }
+.tools-list { padding:8px 16px; }
+.tool-row { display:flex; gap:8px; padding:8px; border-bottom:1px solid var(--border); font-size:12px; }
+.tool-row .tool-name { flex:1; font-family:ui-monospace,monospace; color:var(--text); word-break:break-all; }
+.tool-row .tool-desc { color:var(--text3); font-size:11px; }
+</style>
+</head>
+<body>
+<div class="sub-page">
+  <div class="top-bar">
+    <button class="back-btn" onclick="location.href='/'">⬅</button>
+    <h2>🧩 MCP 服务器</h2>
+    <div style="margin-left:auto"><button class="btn" onclick="reload()">🔁 重载</button></div>
+  </div>
+
+  <div class="section">
+    <h3>新增 / 编辑服务器</h3>
+    <div class="form-row"><label>名称</label><input id="fName" placeholder="ombre-brain"></div>
+    <div class="form-row"><label>传输</label>
+      <select id="fTransport">
+        <option value="streamable_http">streamable_http</option>
+        <option value="sse">sse</option>
+      </select>
+    </div>
+    <div class="form-row"><label>URL</label><input id="fUrl" placeholder="https://brain.aranview.love/mcp"></div>
+    <div class="form-row"><label>Headers (JSON，可选)</label><textarea id="fHeaders" rows="2" placeholder='{"Authorization":"Bearer xxx"}'></textarea></div>
+    <div class="form-row"><label><input type="checkbox" id="fEnabled" checked> 启用</label></div>
+    <button class="btn primary" onclick="upsert()">保存</button>
+  </div>
+
+  <div class="section">
+    <h3>已注册服务器</h3>
+    <div id="serverList"></div>
+  </div>
+
+  <div class="section">
+    <h3>工具总览（全部启用服务器合并）</h3>
+    <div id="toolsList" class="tools-list"></div>
+  </div>
+</div>
+
+<script src="/static/common.js"></script>
+<script>
+async function loadServers() {
+  const r = await api('GET', '/api/mcp/servers');
+  const box = document.getElementById('serverList');
+  const servers = r.servers || [];
+  if (!servers.length) { box.innerHTML = '<div style="color:var(--text3);font-size:13px;padding:8px;">没有注册的服务器</div>'; return; }
+  box.innerHTML = servers.map(s => `
+    <div class="server-card ${s.enabled===false?'disabled':''}">
+      <div class="server-head">
+        <span class="server-name">${escHtml(s.name)}</span>
+        <span class="badge ${s.enabled===false?'off':'on'}">${s.enabled===false?'已禁用':'启用'}</span>
+        <span class="badge">${escHtml(s.transport||'streamable_http')}</span>
+      </div>
+      <div class="server-url">${escHtml(s.url)}</div>
+      <div class="server-actions">
+        <button class="btn" onclick="editRow(${JSON.stringify(s.name)})">编辑</button>
+        <button class="btn" onclick="testConnect(${JSON.stringify(s.name)})">测试</button>
+        <button class="btn danger" onclick="removeServer(${JSON.stringify(s.name)})">删除</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function loadTools() {
+  const r = await api('GET', '/api/mcp/tools');
+  const box = document.getElementById('toolsList');
+  const tools = r.tools || [];
+  if (!tools.length) { box.innerHTML = '<div style="color:var(--text3);font-size:13px;">暂无工具（可能还没注册服务器，或对方不可达）</div>'; return; }
+  box.innerHTML = tools.map(t => `
+    <div class="tool-row">
+      <div style="flex:1;min-width:0">
+        <div class="tool-name">${escHtml(t.full_name)}</div>
+        <div class="tool-desc">${escHtml(t.description||'')}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function upsert() {
+  const name = document.getElementById('fName').value.trim();
+  const transport = document.getElementById('fTransport').value;
+  const url = document.getElementById('fUrl').value.trim();
+  const headersTxt = document.getElementById('fHeaders').value.trim();
+  const enabled = document.getElementById('fEnabled').checked;
+  if (!name || !url) return showToast('请填 name 和 url');
+  let headers = null;
+  if (headersTxt) {
+    try { headers = JSON.parse(headersTxt); } catch(e) { return showToast('headers JSON 格式错'); }
+  }
+  const r = await api('POST', '/api/mcp/servers', { name, transport, url, headers, enabled });
+  if (r.ok) {
+    showToast('已保存');
+    await reload();
+  }
+}
+
+async function removeServer(name) {
+  if (!confirm(`删除 ${name}？`)) return;
+  const r = await fetch(`/api/mcp/servers/${encodeURIComponent(name)}`, { method: 'DELETE' }).then(x=>x.json());
+  if (r.ok) { showToast('已删除'); await reload(); }
+}
+
+async function testConnect(name) {
+  showToast('连接中...');
+  const r = await api('POST', `/api/mcp/test/${encodeURIComponent(name)}`);
+  if (r.ok) showToast(`连接成功，${(r.tools||[]).length} 个工具`);
+  else showToast('连接失败：' + (r.detail||'未知'));
+}
+
+async function editRow(name) {
+  const all = (await api('GET','/api/mcp/servers')).servers || [];
+  const s = all.find(x => x.name === name);
+  if (!s) return;
+  document.getElementById('fName').value = s.name;
+  document.getElementById('fTransport').value = s.transport || 'streamable_http';
+  document.getElementById('fUrl').value = s.url || '';
+  document.getElementById('fHeaders').value = s.headers ? JSON.stringify(s.headers, null, 2) : '';
+  document.getElementById('fEnabled').checked = s.enabled !== false;
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+async function reload() {
+  await api('POST', '/api/mcp/reload');
+  await loadServers();
+  await loadTools();
+}
+
+loadServers();
+loadTools();
+</script>
+</body>
+</html>
