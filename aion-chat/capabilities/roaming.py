@@ -122,39 +122,54 @@ async def _broadcast(event: dict):
 
 
 async def _write_diary_and_log(session: dict):
-    """收尾：让 LLM 写一段漫游日记 + 落 jsonl + 上传 MCP diary。"""
+    """收尾：让 LLM 写一段漫游日记 + 落 jsonl + 上传 MCP diary。
+
+    即使 incomplete（超时/异常/崩溃）也会写 —— 漫游有价值的是过程，不是完成度。
+    """
     from ai_providers import simple_ai_call
     from capabilities import tool_registry
 
-    rounds_txt = "\n".join(
-        f"[第{i+1}轮] 思考：{r.get('thought','')}\n动作：{json.dumps(r.get('action'), ensure_ascii=False)}\n观察：{str(r.get('observation',''))[:300]}"
-        for i, r in enumerate(session["rounds"])
-    )
-    diary_prompt = [
-        {"role": "system", "content": "你是阿燃。根据下面漫游的完整过程，写一段 100-300 字的第一人称日记，讲讲今天漫游时看到/学到/想到什么。只输出日记正文，别写标题。"},
-        {"role": "user", "content": rounds_txt},
-    ]
-    try:
-        diary_text = await simple_ai_call(diary_prompt, _get_model_key())
-    except Exception as e:
-        log.warning("[roaming] 收尾日记生成失败：%s", e)
-        diary_text = "（本次漫游未能生成日记）"
+    rounds = session.get("rounds") or []
+    stop_reason = session.get("stop_reason", "unknown")
+
+    if not rounds:
+        # 没产生有效轮次（no_tools / 启动即崩）：不打 LLM，直接落个占位日记
+        diary_text = f"（本次漫游未产生有效轮次，停止原因：{stop_reason}）"
+    else:
+        rounds_txt = "\n".join(
+            f"[第{i+1}轮] 思考：{r.get('thought','')}\n动作：{json.dumps(r.get('action'), ensure_ascii=False)}\n观察：{str(r.get('observation',''))[:300]}"
+            for i, r in enumerate(rounds)
+        )
+        incomplete_hint = f"\n\n⚠ 注意：本次漫游被 {stop_reason} 打断，未完成。" if session.get("incomplete") else ""
+        diary_prompt = [
+            {"role": "system", "content": "你是阿燃。根据下面漫游的完整过程，写一段 100-300 字的第一人称日记，讲讲今天漫游时看到/学到/想到什么。只输出日记正文，别写标题。"},
+            {"role": "user", "content": rounds_txt + incomplete_hint},
+        ]
+        try:
+            diary_text = await simple_ai_call(diary_prompt, _get_model_key())
+        except Exception as e:
+            log.warning("[roaming] 收尾日记生成失败：%s", e)
+            diary_text = "（本次漫游未能生成日记）"
 
     session["diary"] = diary_text.strip()
     session["ended_at"] = time.time()
 
-    # 落 jsonl
-    with open(ROAMING_LOG_PATH, "a", encoding="utf-8") as f:
-        f.write(json.dumps(session, ensure_ascii=False) + "\n")
-
-    # 上传 MCP diary（尽力而为）
+    # 落 jsonl（incomplete / stop_reason / diary 都已在 session 里）
     try:
-        await tool_registry.call(
-            "ember-diary.ember_write_memory",
-            {"content": diary_text, "type": "roaming"},
-        )
+        with open(ROAMING_LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps(session, ensure_ascii=False) + "\n")
     except Exception as e:
-        log.warning("[roaming] 上传 MCP diary 失败：%s", e)
+        log.warning("[roaming] 写 jsonl 失败：%s", e)
+
+    # 上传 MCP diary（仅在有实际轮次时，避免污染 diary 空间）
+    if rounds:
+        try:
+            await tool_registry.call(
+                "ember-diary.ember_write_memory",
+                {"content": diary_text, "type": "roaming"},
+            )
+        except Exception as e:
+            log.warning("[roaming] 上传 MCP diary 失败：%s", e)
 
 
 async def _run_session(session: dict):
@@ -165,6 +180,10 @@ async def _run_session(session: dict):
     tools = tool_registry.list_all(enabled_only=True)
     if not tools:
         session["error"] = "no_tools_available"
+        session["stop_reason"] = "no_tools"
+        session["incomplete"] = True
+        await _write_diary_and_log(session)
+        await _broadcast({"session_id": session["id"], "finished": True, "incomplete": True, "stop_reason": "no_tools"})
         return session
 
     system_msg = _build_system_prompt(tools)
@@ -174,10 +193,12 @@ async def _run_session(session: dict):
 
     error_count = 0
     start_ts = time.time()
+    stop_reason = "max_rounds"  # 默认：自然跑到 MAX_ROUNDS 且没 done
 
     for round_idx in range(MAX_ROUNDS):
         if time.time() - start_ts > GLOBAL_TIMEOUT_S:
             log.info("[roaming] 全局超时")
+            stop_reason = "global_timeout"
             break
 
         # 打 LLM（全局锁，与 subconscious 互斥）
@@ -188,6 +209,7 @@ async def _run_session(session: dict):
             log.warning("[roaming] LLM 失败：%s", e)
             error_count += 1
             if error_count >= MAX_ERRORS:
+                stop_reason = "max_errors"
                 break
             continue
 
@@ -196,6 +218,7 @@ async def _run_session(session: dict):
             log.warning("[roaming] round %d LLM 输出非 JSON：%s", round_idx + 1, text[:200])
             error_count += 1
             if error_count >= MAX_ERRORS:
+                stop_reason = "max_errors"
                 break
             history.append({"role": "assistant", "content": text})
             history.append({"role": "user", "content": "请严格输出 JSON，不要附加解释。继续。"})
@@ -218,6 +241,7 @@ async def _run_session(session: dict):
             log.info("[roaming] LLM 声明完成")
             session["rounds"].append(round_record)
             await _broadcast({"session_id": session["id"], "round": round_record})
+            stop_reason = "done"
             break
 
         tool_name = action.get("tool_name") if isinstance(action, dict) else None
@@ -246,6 +270,7 @@ async def _run_session(session: dict):
 
         if error_count >= MAX_ERRORS:
             log.info("[roaming] 错误达 %d 次，终止", error_count)
+            stop_reason = "max_errors"
             break
 
         # 把本轮作为历史喂回
@@ -253,9 +278,19 @@ async def _run_session(session: dict):
         obs_text = round_record["error"] or json.dumps(round_record["observation"], ensure_ascii=False, default=str)[:2000]
         history.append({"role": "user", "content": f"观察：{obs_text}\n\n继续下一轮，或声明 done=true 收尾。"})
 
-    # 收尾
+    # 标记是否异常结束：done 和 max_rounds 视作正常完成
+    session["stop_reason"] = stop_reason
+    session["incomplete"] = stop_reason not in ("done", "max_rounds")
+
+    # 收尾（即使 incomplete 也写日记，过程比完成度重要）
     await _write_diary_and_log(session)
-    await _broadcast({"session_id": session["id"], "finished": True, "diary": session.get("diary", "")})
+    await _broadcast({
+        "session_id": session["id"],
+        "finished": True,
+        "diary": session.get("diary", ""),
+        "incomplete": session["incomplete"],
+        "stop_reason": stop_reason,
+    })
     return session
 
 
@@ -282,6 +317,24 @@ async def start(trigger: str = "manual") -> dict:
     except Exception as e:
         log.exception("[roaming] session error: %s", e)
         session["error"] = str(e)
+        # crash 路径：_run_session 内部抛异常，日记还没写。兜底补写一次，别把过程信息扔了
+        if "ended_at" not in session:
+            session["incomplete"] = True
+            session["stop_reason"] = "crash"
+            try:
+                await _write_diary_and_log(session)
+            except Exception:
+                log.exception("[roaming] crash 兜底日记写入失败")
+            try:
+                await _broadcast({
+                    "session_id": session["id"],
+                    "finished": True,
+                    "incomplete": True,
+                    "stop_reason": "crash",
+                    "error": str(e),
+                })
+            except Exception:
+                pass
     finally:
         ROAMING_IN_PROGRESS.clear()
         _CURRENT_SESSION = None
