@@ -28,6 +28,9 @@ class SettingsUpdate(BaseModel):
     aipro_key: Optional[str] = None
     gateway_url: Optional[str] = None
     netease_music_u: Optional[str] = None
+    xiaomi_user: Optional[str] = None
+    xiaomi_pass: Optional[str] = None
+    xiaomi_country: Optional[str] = None
 
 @router.get("/api/settings")
 async def get_settings():
@@ -42,11 +45,15 @@ async def get_settings():
         "aipro_key": SETTINGS.get("aipro_key", ""),
         "gateway_url": SETTINGS.get("gateway_url", ""),
         "netease_music_u": SETTINGS.get("netease_music_u", ""),
+        "xiaomi_user": SETTINGS.get("xiaomi_user", ""),
+        "xiaomi_pass": SETTINGS.get("xiaomi_pass", ""),
+        "xiaomi_country": SETTINGS.get("xiaomi_country", "cn"),
         "gemini_key_masked": mask(SETTINGS.get("gemini_key", "")),
         "siliconflow_key_masked": mask(SETTINGS.get("siliconflow_key", "")),
         "gemini_free_key_masked": mask(SETTINGS.get("gemini_free_key", "")),
         "aipro_key_masked": mask(SETTINGS.get("aipro_key", "")),
         "netease_music_u_masked": mask(SETTINGS.get("netease_music_u", "")),
+        "xiaomi_pass_masked": mask(SETTINGS.get("xiaomi_pass", "")),
     }
 
 @router.put("/api/settings")
@@ -61,6 +68,18 @@ async def update_settings(body: SettingsUpdate):
         SETTINGS["aipro_key"] = body.aipro_key
     if body.gateway_url is not None:
         SETTINGS["gateway_url"] = body.gateway_url.strip().rstrip("/")
+    if body.xiaomi_user is not None:
+        SETTINGS["xiaomi_user"] = body.xiaomi_user.strip()
+    if body.xiaomi_pass is not None:
+        SETTINGS["xiaomi_pass"] = body.xiaomi_pass
+        # 密码改动后，下次调用 mijia 会重新登录（_client.invalidate 在调用时触发）
+        try:
+            from capabilities.mijia import _client as _mijia_client
+            _mijia_client.invalidate()
+        except Exception:
+            pass
+    if body.xiaomi_country is not None:
+        SETTINGS["xiaomi_country"] = body.xiaomi_country.strip() or "cn"
     if body.netease_music_u is not None:
         old_mu = SETTINGS.get("netease_music_u", "")
         SETTINGS["netease_music_u"] = body.netease_music_u

@@ -28,6 +28,12 @@
     <input class="form-input" type="text" id="gatewayUrlInput" placeholder="例：https://your-gateway.com/v1  留空则走默认中转站" autocomplete="off" style="font-family:monospace">
     <label class="form-label">网易云 MUSIC_U Cookie（VIP 点歌）</label>
     <input class="form-input" type="text" id="neteaseMusicUInput" placeholder="浏览器 F12 → Cookie → MUSIC_U" autocomplete="off" style="font-family:monospace">
+    <label class="form-label" style="margin-top:18px;padding-top:12px;border-top:1px dashed #ddd">米家账号（智能家居控制）</label>
+    <input class="form-input" type="text" id="xiaomiUserInput" placeholder="米家账号（手机号/邮箱）" autocomplete="off" style="font-family:monospace">
+    <label class="form-label">米家密码</label>
+    <input class="form-input" type="password" id="xiaomiPassInput" placeholder="米家账号登录密码（必须是密码，不是验证码）" autocomplete="new-password" style="font-family:monospace">
+    <label class="form-label">米家区域</label>
+    <input class="form-input" type="text" id="xiaomiCountryInput" placeholder="cn / sg / us（默认 cn）" autocomplete="off" style="font-family:monospace">
     <div class="btn-row">
       <button class="btn-cancel" onclick="location.href='/'">取消</button>
       <button class="btn-save" onclick="saveSettings()">保存</button>
@@ -46,6 +52,9 @@ connectCommonWS();
   $("aiproKeyInput").value = s.aipro_key || "";
   $("gatewayUrlInput").value = s.gateway_url || "";
   $("neteaseMusicUInput").value = s.netease_music_u || "";
+  $("xiaomiUserInput").value = s.xiaomi_user || "";
+  $("xiaomiPassInput").value = s.xiaomi_pass || "";
+  $("xiaomiCountryInput").value = s.xiaomi_country || "cn";
 })();
 
 async function saveSettings() {
@@ -55,7 +64,10 @@ async function saveSettings() {
     siliconflow_key: $("sfKeyInput").value.trim(),
     aipro_key: $("aiproKeyInput").value.trim(),
     gateway_url: $("gatewayUrlInput").value.trim(),
-    netease_music_u: $("neteaseMusicUInput").value.trim()
+    netease_music_u: $("neteaseMusicUInput").value.trim(),
+    xiaomi_user: $("xiaomiUserInput").value.trim(),
+    xiaomi_pass: $("xiaomiPassInput").value,
+    xiaomi_country: $("xiaomiCountryInput").value.trim() || "cn"
   });
   showToast("✅ 已保存");
 }

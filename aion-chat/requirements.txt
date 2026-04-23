@@ -14,13 +14,15 @@ ebooklib
 beautifulsoup4
 lxml
 websockets
-pywin32
+pywin32 ; sys_platform == "win32"
 psutil
 # ── Ember 新增能力依赖 ──
 mcp>=1.0.0
 playwright>=1.40
 aiosmtplib>=3.0
 aiofiles>=23.0
+# 米家云 API（阿燃的智能家居通道）
+micloud>=0.6
 # 首次部署后还需手动跑：
 #   playwright install chromium
 # Linux 环境（含腾讯云）额外需要装 Chromium 系统依赖库：

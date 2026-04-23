@@ -45,6 +45,7 @@ from routes import roaming as roaming_routes
 from routes import mood as mood_routes
 from routes import noteboard as noteboard_routes
 from routes import telemetry as telemetry_routes
+from routes import mijia as mijia_routes
 from activity import pc_tracker
 from memory import auto_digest
 from ember.subconscious import subconscious_loop
@@ -56,6 +57,7 @@ from capabilities.noteboard import init_table as noteboard_init_table
 # 触发 capabilities 子模块注册工具到 tool_registry
 from capabilities import browser as _browser_sub  # noqa: F401
 from capabilities import tool_registry as _tool_registry_sub  # noqa: F401
+from capabilities import mijia as _mijia_sub  # noqa: F401
 
 
 # ── 自动记忆总结定时任务 ──────────────────────────
@@ -177,6 +179,7 @@ app.include_router(roaming_routes.router)
 app.include_router(mood_routes.router)
 app.include_router(noteboard_routes.router)
 app.include_router(telemetry_routes.router)
+app.include_router(mijia_routes.router)
 
 
 # 页面
