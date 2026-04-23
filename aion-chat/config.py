@@ -130,8 +130,9 @@ MODELS = {
     "claude-opus4.6T":    {"provider": "aipro", "model": "claude-opus-4-6-thinking"},
     "哈基米3.1pro":    {"provider": "aipro", "model": "gemini-3.1-pro-high"},
     "哈基米2.5pro":    {"provider": "aipro", "model": "gemini-2.5-pro"},
-    
-    
+    "熊猫特供-按量-SSS-gemini-3-pro-preview": {"provider": "aipro", "model": "熊猫特供-按量-SSS-gemini-3-pro-preview"},
+
+
 }
 
 DEFAULT_MODEL = "gemini-3-flash"
