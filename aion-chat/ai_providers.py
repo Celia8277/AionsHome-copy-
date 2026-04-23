@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx
 
-from config import get_key, MODELS, UPLOADS_DIR
+from config import get_key, MODELS, UPLOADS_DIR, SETTINGS
 
 
 # ── 多模态消息构建 ────────────────────────────────
@@ -133,9 +133,14 @@ async def call_gemini(messages: list, model: str, meta: dict | None = None, temp
                     except:
                         pass
 
-# ── AiPro 中转站 ────────────────────────────────────────
+# ── AiPro 中转站 / 自建网关 ──────────────────────────────
 async def call_aipro(messages: list, model: str, meta: dict | None = None, temperature: float | None = None):
-    url = "https://vip.aipro.love/v1/chat/completions"
+    # 若填了 gateway_url（自建 ember-gateway Base URL）就走自建网关；否则走 vip.aipro.love
+    base = (SETTINGS.get("gateway_url") or "").strip().rstrip("/")
+    if base:
+        url = base + "/chat/completions" if not base.endswith("/v1/chat/completions") else base
+    else:
+        url = "https://vip.aipro.love/v1/chat/completions"
     headers = {"Authorization": f"Bearer {get_key('aipro')}", "Content-Type": "application/json"}
     api_messages = build_multimodal_messages(messages)
     payload = {"model": model, "messages": api_messages, "stream": True}

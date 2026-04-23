@@ -24,6 +24,8 @@
     <input class="form-input" type="text" id="sfKeyInput" placeholder="输入硅基流动 API Key..." autocomplete="off" style="font-family:monospace">
     <label class="form-label">中转站 API Key</label>
     <input class="form-input" type="text" id="aiproKeyInput" placeholder="输入中转站 API Key..." autocomplete="off" style="font-family:monospace">
+    <label class="form-label">自建网关 Base URL（选填，填了就走自建 ember-gateway）</label>
+    <input class="form-input" type="text" id="gatewayUrlInput" placeholder="例：https://your-gateway.com/v1  留空则走默认中转站" autocomplete="off" style="font-family:monospace">
     <label class="form-label">网易云 MUSIC_U Cookie（VIP 点歌）</label>
     <input class="form-input" type="text" id="neteaseMusicUInput" placeholder="浏览器 F12 → Cookie → MUSIC_U" autocomplete="off" style="font-family:monospace">
     <div class="btn-row">
@@ -42,6 +44,7 @@ connectCommonWS();
   $("geminiFreeKeyInput").value = s.gemini_free_key || "";
   $("sfKeyInput").value = s.siliconflow_key || "";
   $("aiproKeyInput").value = s.aipro_key || "";
+  $("gatewayUrlInput").value = s.gateway_url || "";
   $("neteaseMusicUInput").value = s.netease_music_u || "";
 })();
 
@@ -51,6 +54,7 @@ async function saveSettings() {
     gemini_free_key: $("geminiFreeKeyInput").value.trim(),
     siliconflow_key: $("sfKeyInput").value.trim(),
     aipro_key: $("aiproKeyInput").value.trim(),
+    gateway_url: $("gatewayUrlInput").value.trim(),
     netease_music_u: $("neteaseMusicUInput").value.trim()
   });
   showToast("✅ 已保存");

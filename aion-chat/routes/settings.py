@@ -26,6 +26,7 @@ class SettingsUpdate(BaseModel):
     siliconflow_key: Optional[str] = None
     gemini_free_key: Optional[str] = None
     aipro_key: Optional[str] = None
+    gateway_url: Optional[str] = None
     netease_music_u: Optional[str] = None
 
 @router.get("/api/settings")
@@ -39,6 +40,7 @@ async def get_settings():
         "siliconflow_key": SETTINGS.get("siliconflow_key", ""),
         "gemini_free_key": SETTINGS.get("gemini_free_key", ""),
         "aipro_key": SETTINGS.get("aipro_key", ""),
+        "gateway_url": SETTINGS.get("gateway_url", ""),
         "netease_music_u": SETTINGS.get("netease_music_u", ""),
         "gemini_key_masked": mask(SETTINGS.get("gemini_key", "")),
         "siliconflow_key_masked": mask(SETTINGS.get("siliconflow_key", "")),
@@ -57,6 +59,8 @@ async def update_settings(body: SettingsUpdate):
         SETTINGS["gemini_free_key"] = body.gemini_free_key
     if body.aipro_key is not None:
         SETTINGS["aipro_key"] = body.aipro_key
+    if body.gateway_url is not None:
+        SETTINGS["gateway_url"] = body.gateway_url.strip().rstrip("/")
     if body.netease_music_u is not None:
         old_mu = SETTINGS.get("netease_music_u", "")
         SETTINGS["netease_music_u"] = body.netease_music_u
