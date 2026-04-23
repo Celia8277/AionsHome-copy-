@@ -29,6 +29,7 @@ body { font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-se
   height: 100dvh;
   max-width: 600px;
   margin: 0 auto;
+  overflow-y: auto;
 }
 
 /* ── 顶部导航栏 ── */
